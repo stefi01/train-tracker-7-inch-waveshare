@@ -1679,6 +1679,7 @@ bool jpgPlot(int16_t x, int16_t y, uint16_t w, uint16_t h, uint16_t *bitmap) {
       if (xx < 0 || xx >= SRC_W) continue;
       jpgSrc[yy * SRC_W + xx] = bitmap[j * w + i];
     }
+    if ((yy & 7) == 7) delay(1);
   }
   return 1;
 }
@@ -1707,6 +1708,7 @@ void scaleMapUp() {
       if (sx >= sw) sx = sw - 1;
       mapFb[y * PW + x] = jpgSrc[sy * SRC_W + sx];
     }
+    if ((y & 7) == 7) delay(1);
   }
 }
 
@@ -1722,7 +1724,10 @@ void bbox(float &minLon, float &minLat, float &maxLon, float &maxLat) {
 bool fetchJpegMap(const char *url) {
   if (!ensureJpgSrc() || !ensureMapFb()) return false;
   const uint16_t SENT = 0x0001;
-  for (int i = 0; i < SRC_W * SRC_H; i++) jpgSrc[i] = SENT;
+  for (int y = 0; y < SRC_H; y++) {
+    for (int x = 0; x < SRC_W; x++) jpgSrc[y * SRC_W + x] = SENT;
+    if ((y & 7) == 7) delay(1);
+  }
   uint8_t *buf = nullptr;
   int got = 0;
   if (!httpGetBin(url, &buf, &got)) return false;
@@ -1853,9 +1858,9 @@ void blitMap() {
   }
   static uint16_t strip[798 * 12];
   if (mapOx == 0 && mapOy == 0) {
-    for (int y = 0; y < MAP_H; y += 12) {
+    for (int y = 0; y < MAP_H; y += 8) {
       int rows = MAP_H - y;
-      if (rows > 12) rows = 12;
+      if (rows > 8) rows = 8;
       for (int r = 0; r < rows; r++)
         memcpy(strip + r * ww, mapFb + (y + r) * PW + EDGE, (size_t)ww * 2);
       if (shadeNum() < 8) {
@@ -1863,6 +1868,7 @@ void blitMap() {
         for (int i = 0; i < n; i++) strip[i] = shade565(strip[i]);
       }
       gfx->draw16bitRGBBitmap(x0, y, strip, ww, rows);
+      delay(1);
     }
     return;
   }
@@ -1884,9 +1890,9 @@ void blitMap() {
   if (dx + dw > PW) dw = PW - dx;
   if (dy + dh > MAP_H) dh = MAP_H - dy;
   if (dw <= 0 || dh <= 0) return;
-  for (int y = 0; y < dh; y += 12) {
+  for (int y = 0; y < dh; y += 8) {
     int rows = dh - y;
-    if (rows > 12) rows = 12;
+    if (rows > 8) rows = 8;
     for (int r = 0; r < rows; r++)
       memcpy(strip + r * dw, mapFb + (sy + y + r) * PW + sx, (size_t)dw * 2);
     if (shadeNum() < 8) {
@@ -1894,6 +1900,7 @@ void blitMap() {
       for (int i = 0; i < n; i++) strip[i] = shade565(strip[i]);
     }
     gfx->draw16bitRGBBitmap(dx, dy + y, strip, dw, rows);
+    delay(1);
   }
 }
 
@@ -3954,10 +3961,7 @@ void bumpZoom(int dir) {
   rangeNm = n;
   savePrefs();
   zoomNeed = millis() ? millis() : 1;
-  if (page == PG_HOME) {
-    if (!mapOn || !mapOk) drawHomeLayer();
-    drawZoomBar();
-  }
+  if (page == PG_HOME) drawZoomBar();
 }
 
 void bumpStopLetter(int i) {
